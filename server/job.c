@@ -105,6 +105,18 @@ serverCheckJobs(server_printer_t *printer)	/* I - Printer */
     {
       serverLogPrinter(SERVER_LOGLEVEL_DEBUG, printer, "Starting job %d.", job->id);
 
+      /*
+       * Claim the job here, under the printer lock, before the thread exists.
+       * Otherwise a second serverCheckJobs() call can see no processing job
+       * and start a second thread for the same job.
+       */
+      cupsRWLockWrite(&job->rwlock);
+      job->state            = IPP_JSTATE_PROCESSING;
+      job->processing       = time(NULL);
+      printer->state        = IPP_PSTATE_PROCESSING;
+      printer->processing_job = job;
+      cupsRWUnlock(&job->rwlock);
+
       cups_thread_t t = cupsThreadCreate((cups_thread_func_t)serverProcessJob, job);
 
       if (t)
@@ -117,6 +129,8 @@ serverCheckJobs(server_printer_t *printer)	/* I - Printer */
 
         job->state     = IPP_JSTATE_ABORTED;
 	job->completed = time(NULL);
+        printer->processing_job = NULL;
+        printer->state = IPP_PSTATE_IDLE;
 
         serverAddEventNoLock(printer, job, NULL, SERVER_EVENT_JOB_COMPLETED, "Job aborted because creation of processing thread failed.");
 
