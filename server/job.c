@@ -286,7 +286,10 @@ serverCreateJob(
   else
     job->username = "anonymous";
 
-  ippAddString(job->attrs, IPP_TAG_JOB, IPP_TAG_NAME, "job-originating-user-name", NULL, job->username);
+  attr = ippAddString(job->attrs, IPP_TAG_JOB, IPP_TAG_NAME, "job-originating-user-name", NULL, job->username);
+
+  // Use the job's own copy, the client goes away before the job...
+  job->username = ippGetString(attr, 0, NULL);
 
   if (ippGetOperation(client->request) != IPP_OP_CREATE_JOB)
   {
